@@ -1,0 +1,176 @@
+---
+title: "Stuff+"
+author: "Abigail Snyder"
+date: "`r Sys.Date()`"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## R Markdown
+
+This is an R Markdown document. Markdown is a simple formatting syntax for authoring HTML, PDF, and MS Word documents. For more details on using R Markdown see <http://rmarkdown.rstudio.com>.
+
+When you click the **Knit** button a document will be generated that includes both content as well as the output of any embedded R code chunks within the document. You can embed an R code chunk like this:
+
+```{r}
+library(tidyr)
+library(dplyr)
+library(xgboost)
+
+set.seed(55)
+
+# Getting data
+pitch_data <- c(
+  "pitches_statcast_23.csv",
+  "pitches_statcast_24.csv",
+  "pitches_statcast_25.csv"
+)
+
+all_pitches <- lapply(pitch_data, read.csv, stringsAsFactors = FALSE)  %>%
+  bind_rows()
+```
+
+```{r}
+# Initial Cleaning
+flip_name <- function(x) ifelse(grepl(",", x), sub("^(.*),\\s*(.*)$", "\\2 \\1", x), x)
+
+norm_name <- function(x) {
+  x <- tolower(stri_trans_general(x, "Latin-ASCII"))
+  x <- gsub("[^a-z ]", "", x)
+  trimws(gsub("\\s+", " ", x))
+}
+
+pitches <- all_pitches %>%
+  mutate(
+    pitcher_name  = norm_name(flip_name(pitcher)),
+    batter_name   = norm_name(flip_name(batter)),
+    pitch_number = as.integer(pitchnum),
+    inning       = as.integer(inning),
+    outs         = as.integer(outs),
+    count        = paste(balls, strikes, sep = "-"),
+    game_id   = .[[1]],
+    game_date = as.Date(substr(game_id, 1, 10), format = "%Y/%m/%d")
+  )
+```
+
+```{r}
+# Fastballs only 
+pitches_FF <- pitches %>% 
+  filter(pitchname == "FF")
+
+# Convert to numeric
+pitches_FF$spinrate <- as.numeric(pitches_FF$spinrate)
+pitches_FF$relspeed <- as.numeric(pitches_FF$relspeed)
+
+# Cleaning
+variables <- c(
+  "pitcher_name", "spinrate", "relspeed", "horzbreak",
+  "inducedvertbreak", "arm_angle", "run_value"
+  )
+
+print(colSums(is.na(pitches[variables])))
+```
+```{r}
+# Mirror handedness
+pitches_FF <- pitches_FF %>%
+  mutate(
+    horzbreak = if_else(pitcherthrows == "L", -horzbreak, horzbreak)
+  )
+
+# Cleaning
+pitch_drop <- pitches_FF %>%
+  drop_na(all_of(variables)) %>%
+  filter(
+    relspeed > 80, relspeed < 105,
+    spinrate > 1000, spinrate < 3100,
+  )
+
+# Model data
+
+final_cols <- c("spinrate", "relspeed", "horzbreak", "inducedvertbreak", "arm_angle")
+
+model_data <- pitch_drop %>% select(pitcher, all_of(final_cols), run_value)
+```
+
+```{r}
+# Train/test
+
+unique_pitcher <- unique(model_data$pitcher)
+train_pitcher <- sample(unique_pitcher, size = 0.8 * length(unique_pitcher))
+
+train <- model_data %>% filter(pitcher %in% train_pitcher) %>% select(-pitcher)
+test  <- model_data %>% filter(!pitcher %in% train_pitcher) %>% select(-pitcher)
+
+x_train <- train %>% select(-run_value) %>% as.matrix()
+y_train <- train$run_value
+x_test  <- test %>% select(-run_value) %>% as.matrix()
+y_test  <- test$run_value
+
+dtrain <- xgb.DMatrix(data = x_train, label = y_train)
+dtest  <- xgb.DMatrix(data = x_test, label = y_test) 
+```
+
+```{r}
+params <- list(
+  objective = "reg:squarederror",
+  eta = 0.04,
+  max_depth = 5,
+  subsample = 0.8,
+  colsample_bytree = 0.8,
+  min_child_weight = 15
+)
+
+watchlist <- list(train = dtrain, eval = dtest)
+ 
+stuff_model <- xgb.train(
+  params = params,
+  data = dtrain,
+  nrounds = 600,
+  watchlist = watchlist,
+  early_stopping_rounds = 30,
+  print_every_n = 50
+)
+```
+
+```{r}
+preds <- predict(stuff_model, dtest)
+cat("Test RMSE:", rmse(y_test, preds), "\n")
+cat("Test MAE:", mae(y_test, preds), "\n")
+ 
+importance_matrix <- xgb.importance(model = stuff_model)
+print(importance_matrix)
+xgb.plot.importance(importance_matrix)
+
+score_matrix <- model_data %>% select(all_of(final_cols)) %>% as.matrix()
+all_preds <- predict(stuff_model, xgb.DMatrix(score_matrix))
+pitch_drop$pred_run_value <- all_preds
+
+pitch_drop$stuff_raw <- -1 * pitch_drop$pred_run_value
+
+pitch_drop <- pitch_drop %>%
+  mutate(
+    stuff_z = (stuff_raw - mean(stuff_raw)) / sd(stuff_raw),
+    stuff_plus = round(100 + stuff_z * 10, 1)
+  )
+```
+
+```{r}
+pitcher_stuff_plus <- pitch_drop %>%
+  group_by(pitcher) %>%
+  summarise(
+    n_pitches = n(),
+    avg_velo = round(mean(relspeed), 1),
+    avg_inducedvertbreak = round(mean(inducedvertbreak), 1),
+    avg_horzbreak = round(mean(horzbreak), 1),
+    stuff_plus = round(mean(stuff_plus), 1),
+    .groups = "drop"
+  ) %>%
+  filter(n_pitches >= 50) %>%   # Pitch count???
+  arrange(desc(stuff_plus))
+
+print(head(pitcher_stuff_plus, 20))
+```
+
