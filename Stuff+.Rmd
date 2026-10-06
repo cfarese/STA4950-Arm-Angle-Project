@@ -19,6 +19,7 @@ When you click the **Knit** button a document will be generated that includes bo
 library(tidyr)
 library(dplyr)
 library(xgboost)
+library(stringi)
 
 set.seed(55)
 
