@@ -23,7 +23,7 @@ fits <- ff %>%
   ungroup() %>%
   mutate(
     p_adj   = p.adjust(p.value, method = "fdr"),   # ~2,000 models, so adjust
-    shift   = sign(estimate) * pmin(2, arm_sd),    # stay inside this pitcher's own range
+    shift   = sign(estimate) * pmin(5, 1.5 * arm_sd),    # stay inside this pitcher's own range
     gain    = abs(estimate) * abs(shift),
     ci_lo   = estimate - 1.96 * std.error,
     ci_hi   = estimate + 1.96 * std.error
