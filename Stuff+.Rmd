@@ -174,5 +174,6 @@ pitcher_stuff_plus <- pitch_drop %>%
   arrange(desc(stuff_plus))
 
 print(head(pitcher_stuff_plus, 20))
+write.csv(pitch_drop, "ff_stuff_plus.csv", row.names = FALSE)
 ```
 
