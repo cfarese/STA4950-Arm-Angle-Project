@@ -3,7 +3,7 @@ setwd(getwd())
 library(glmmTMB)
 library(tidyverse)
 
-ff <- read_csv("ff_stuff_plus.csv") %>%
+ff <- read_csv("ff_xrv.csv") %>%
   mutate(year = as.integer(str_sub(gameid, 1, 4))) %>%
   select(pitcher, year, arm_angle, stuff_plus) %>%
   drop_na()
