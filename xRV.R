@@ -1,10 +1,3 @@
-# xRV: expected run value of each four-seam fastball, predicted from the pitch itself
-# (velocity, spin, break, arm angle, release point, location) plus count, outs and handedness.
-# Stuff+ is then trained on xRV using stuff-only inputs.
-#
-# Every prediction is out-of-fold by pitcher: a pitcher is only ever scored by a model that
-# never saw any of his pitches.
-
 library(data.table)
 library(xgboost)
 
@@ -25,7 +18,6 @@ ff[, fold := setNames(sample(rep_len(1:K, length(pitchers))), pitchers)[pitcher]
 params <- list(objective = "reg:squarederror", eta = 0.04, max_depth = 5,
                subsample = 0.8, colsample_bytree = 0.8, min_child_weight = 100)
 
-# Out-of-fold predictions of `target` from `features` (rounds picked by grouped CV).
 oof <- function(d, target, features) {
   folds <- lapply(1:K, function(k) which(d$fold == k))
   X <- as.matrix(d[, ..features])
