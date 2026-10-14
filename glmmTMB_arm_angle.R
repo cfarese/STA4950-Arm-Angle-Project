@@ -10,7 +10,7 @@ ff <- read_csv("ff_xrv.csv") %>%  # four-seamers with Stuff+ (from xRV.R)
   ungroup() %>%
   mutate(pitcher = factor(pitcher))  # getting pitcher as a factor for the random effect
 
-m <- glmmTMB(stuff_plus ~ s(arm_angle, k = 8) + (1 + arm_angle | pitcher), data = ff, family = gaussian())
+m <- glmmTMB(stuff_plus ~ s(arm_angle) + (1 + arm_angle | pitcher), data = ff, family = gaussian())
 
 seasons <- ff %>%  # one row for each pitcher-season
   group_by(pitcher, year) %>%
@@ -20,7 +20,7 @@ seasons <- ff %>%  # one row for each pitcher-season
 candidates <- seasons %>%  # every angle to try for each pitcher-season
   rowwise() %>%
   reframe(pitcher, year, arm_mean, arm_angle = c(arm_mean, seq(arm_mean - cap, arm_mean + cap, by = 0.01))) %>%  # his own average first, then every 0.01 degrees within the cap
-  mutate(stuff = predict(m, newdata = ., re.form = NULL))  # predicted Stuff+ for that pitcher at that angle (his own level, tilt and the shared curve)
+  mutate(stuff = predict(m, newdata = ., re.form = NULL))  # predicted Stuff+ for that pitcher at that angle (his own level, slope and the shared curve)
 
 recommendations <- candidates %>%
   group_by(pitcher, year) %>%
