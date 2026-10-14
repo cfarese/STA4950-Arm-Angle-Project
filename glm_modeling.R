@@ -30,9 +30,23 @@ fits <- ff %>%
   ) %>%
   select(pitcher, year, n, arm_mean, arm_sd, slope = estimate, ci_lo, ci_hi, p_adj, shift, gain)
 
-# One pitcher-year
-fits %>% filter(str_detect(pitcher, "Alc"), year == 2023)
 
 # Actionable recommendations only
 recs <- fits %>% filter(p_adj < 0.05) %>% arrange(desc(gain))
 head(recs, 20)
+
+# ---- Pooled model with a random intercept per pitcher ------------------------------
+# (1 | pitcher) only makes sense across pitchers, so this is one model for everyone.
+# arm_c = degrees from the pitcher's own average that season, so the slope is the
+# within-pitcher effect and the random intercept soaks up pitcher quality.
+pooled <- ff %>%
+  group_by(pitcher, year) %>%
+  filter(n() >= 150, sd(arm_angle) >= 1) %>%
+  mutate(arm_c = arm_angle - mean(arm_angle)) %>%
+  ungroup()
+
+m_pooled <- glmmTMB(stuff_plus ~ arm_c + (1 | pitcher), data = pooled, family = gaussian())
+summary(m_pooled)
+
+# Compare with the per-pitcher-year glm slopes
+fits %>% summarise(mean_slope = mean(slope), weighted_mean = weighted.mean(slope, n), share_neg = mean(slope < 0))
