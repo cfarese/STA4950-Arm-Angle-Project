@@ -1,0 +1,139 @@
+---
+title: "gam"
+author: "Abigail Snyder"
+date: "`r Sys.Date()`"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+library(mgcv)
+library(tidyverse)
+
+ff <- read_csv("ff_xrv.csv") %>%
+  mutate(year = as.integer(str_sub(gameid, 1, 4))) %>%
+  select(pitcher, year, arm_angle, stuff_plus) %>%
+  drop_na() %>%
+  group_by(pitcher, year) %>%
+  filter(n() >= 150, sd(arm_angle) >= 1, n_distinct(arm_angle) >= 8) %>%
+  mutate(arm_mean_py = mean(arm_angle),            
+         arm_c       = arm_angle - arm_mean_py) %>% 
+  ungroup() %>% group_by(pitcher) %>%
+  mutate(
+    pitcher_mean_arm = mean(arm_angle)
+  ) %>%
+  ungroup() %>%
+  mutate(py = factor(paste(pitcher, year, sep = "_")))
+
+  m <- bam(stuff_plus ~ arm_c + pitcher_mean_arm + 
+             s(py, bs = "re") +           # random intercept
+             s(py, arm_c, bs = "re"),           # random slope
+             data = ff, method = "fREML", discrete = TRUE)
+
+gam.vcomp(m)  
+```
+
+```{r}
+b  <- coef(m)
+V  <- m$Vp
+
+info <- ff %>%
+  group_by(py, pitcher, year) %>%
+  summarise(n = n(), stuff_now = mean(stuff_plus),
+            arm_mean = mean(arm_angle), arm_sd = sd(arm_angle),
+            c_min = min(arm_c), c_max = max(arm_c),pitcher_mean_arm = first(pitcher_mean_arm),
+    .groups = "drop"
+  ) %>%
+  arrange(py)
+
+
+best_shift <- function(py, pitcher_mean_arm, arm_sd,
+                       c_min, c_max, n_grid = 41) {
+
+  smax <- min(5, 1.5 * arm_sd)
+  lo <- max(-smax, c_min)
+  hi <- min(smax, c_max)
+
+  grid <- seq(lo, hi, length.out = n_grid)
+
+  nd0 <- data.frame(
+    py = factor(
+      rep(as.character(py), length(grid)),
+      levels = levels(ff$py)
+    ),
+    arm_c = rep(0, length(grid)),
+    pitcher_mean_arm = rep(pitcher_mean_arm, length(grid))
+  )
+
+  nd1 <- nd0
+  nd1$arm_c <- grid
+
+  X0 <- predict(m, newdata = nd0, type = "lpmatrix")
+  X1 <- predict(m, newdata = nd1, type = "lpmatrix")
+  L <- X1 - X0
+
+  b <- coef(m)
+  V <- m$Vp
+
+  d <- as.vector(L %*% b)
+  se <- sqrt(pmax(0, rowSums((L %*% V) * L)))
+
+  k <- which.max(d)
+
+
+  eps <- 0.01
+  nd_plus <- nd0[1, , drop = FALSE]
+  nd_minus <- nd0[1, , drop = FALSE]
+  nd_plus$arm_c <- eps
+  nd_minus$arm_c <- -eps
+
+  slope <- as.numeric(
+    (predict(m, newdata = nd_plus, type = "link") -
+     predict(m, newdata = nd_minus, type = "link")) /
+      (2 * eps)
+  )
+
+  tibble(
+    slope = slope,
+    shift = grid[k],
+    gain = d[k],
+    se = se[k]
+  )
+}
+```
+
+```{r}
+fits <- info %>%
+  rowwise() %>%
+  mutate(
+    res = list(best_shift(
+      py = py,
+      pitcher_mean_arm = pitcher_mean_arm,
+      arm_sd = arm_sd,
+      c_min = c_min,
+      c_max = c_max
+    ))
+  ) %>%
+  unnest(res) %>%
+  ungroup() %>%
+  mutate(
+    ci_lo = gain - 1.96 * se,
+    ci_hi = gain + 1.96 * se
+  ) %>%
+  select(
+    pitcher, year, n, arm_mean, arm_sd,
+    slope, ci_lo, ci_hi, shift, gain
+  )
+
+# One pitcher-year
+fits %>%
+  filter(str_detect(as.character(pitcher), "Alc"), year == 2023)
+
+# Actionable recommendations only
+recs <- fits %>% arrange(desc(gain))
+head(recs, 20)
+```
+
