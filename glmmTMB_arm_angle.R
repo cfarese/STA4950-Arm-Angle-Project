@@ -25,7 +25,7 @@ candidates <- seasons %>%  # every angle to try for each pitcher-season
 recommendations <- candidates %>%
   group_by(pitcher, year) %>%
   summarise(arm_mean = first(arm_mean), best_angle = arm_angle[which.max(stuff)],  # angle with the highest predicted Stuff+
-            gain = max(stuff) - first(stuff), .groups = "drop") %>%  # Stuff+ gained vs. staying at his average
+            gain = 0.33 * (max(stuff) - first(stuff)), .groups = "drop") %>%  # Stuff+ gained vs. staying at his average, shrunk by the 2024 -> 2025 calibration slope from stuff_no_arm_age.R
   mutate(shift = best_angle - arm_mean) %>%  # degrees to move (negative = lower)
   left_join(select(seasons, pitcher, year, n), by = c("pitcher", "year")) %>%
   select(pitcher, year, n, arm_mean, best_angle, shift, gain) %>%
