@@ -1,0 +1,62 @@
+---
+title: "residuals"
+author: "Abigail Snyder"
+date: "`r Sys.Date()`"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+library(tidyverse)
+
+# Calculating residuals
+ff$fit <- fitted(m)
+ff$res <- ff$stuff_plus - ff$fit
+
+# Plot Residuals 
+ggplot(ff, aes(fit, res)) +
+  geom_point(alpha = 0.05) + 
+  geom_hline(yintercept = 0) + 
+  geom_smooth() + 
+  labs(x = "Predicted Stuff+",
+       y = "Residual")
+
+ggplot(ff, aes(arm_angle, res)) +
+  geom_point(alpha = 0.05) +
+  geom_hline(yintercept = 0) +
+  geom_smooth() +
+  labs(x = "Arm Angle",
+       y = "Residual")
+
+```
+
+```{r}
+# Random Sample
+ff %>%
+  slice_sample(n = 20000) %>%
+  ggplot(aes(fit, res)) +
+  geom_point(alpha = 0.15, size = 0.6) +
+  geom_hline(yintercept = 0) +
+  geom_smooth() + 
+  labs(x = "Predicted Stuff+",
+       y = "Residual")
+
+```
+```{r}
+# Bin Residuals 
+ff %>%
+  mutate(bin = ntile(fit, 40)) %>%
+  group_by(bin) %>%
+  summarise(fit = mean(fit),
+            mean_res = mean(res),
+            se = sd(res) / sqrt(n())) %>%
+  ggplot(aes(fit, mean_res)) +
+  geom_hline(yintercept = 0) +
+  geom_pointrange(aes(ymin = mean_res - 2*se, ymax = mean_res + 2*se)) + 
+  labs(x = "Predicted Stuff+",
+       y = "Residual")
+```
+
