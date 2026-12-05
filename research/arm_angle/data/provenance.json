@@ -1,0 +1,9 @@
+{
+  "retrieved_utc": "2026-10-24T01:04:05.766142+00:00",
+  "sources": [
+    "https://statsapi.mlb.com/api/v1/sports/1/players?season=2023",
+    "https://statsapi.mlb.com/api/v1/sports/1/players?season=2024",
+    "https://statsapi.mlb.com/api/v1/sports/1/players?season=2025"
+  ],
+  "fields": "Historical age calculated from birthDate and July 1 of the season; currentAge ignored."
+}
